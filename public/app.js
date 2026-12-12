@@ -114,9 +114,16 @@ function applySkillUi() {
   $('#hero-desc').innerHTML = skill.heroDesc;
   $('#results-title').textContent = skill.resultsTitle;
   $('#narratives-title').textContent = skill.narrativesTitle;
-  $('#charts-row').classList.toggle('hidden', skill.mode === 'breakout');
-  $('#sentiment-bias-section')?.classList.toggle('hidden', skill.mode === 'breakout');
-  $('#setup-action-section')?.classList.toggle('hidden', skill.mode === 'breakout');
+  const hub = skill.mode === 'hub';
+  ['#charts-row', '#sentiment-bias-section', '#setup-action-section'].forEach((sel) => {
+    $(sel)?.classList.toggle('hidden', skill.mode !== 'market');
+  });
+  ['#technicals-section', '#narratives-section'].forEach((sel) => $(sel)?.classList.toggle('hidden', hub));
+  $('#hub-section').classList.toggle('hidden', !hub);
+  $('#results').classList.add('hidden');
+  $('#error').classList.add('hidden');
+  $('#pipeline-status').textContent = 'Ready';
+  renderSkillInputs(skill);
   btnRunLabel(skill.runLabel);
   renderSteps();
   renderPipelinePreview();
@@ -781,6 +788,147 @@ function renderBreakoutReport(data) {
   $('#results').classList.remove('hidden');
 }
 
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function renderSkillInputs(skill) {
+  const el = $('#skill-inputs');
+  const inputs = skill.inputs || [];
+  el.classList.toggle('hidden', !inputs.length);
+  el.innerHTML = inputs.map((def) => {
+    const attrs = `id="skill-input-${esc(def.key)}" data-key="${esc(def.key)}" class="skill-select"`;
+    const field = def.options
+      ? `<select ${attrs}>${def.options.map((o) => `<option${o === def.default ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+      : `<input ${attrs} type="text" value="${esc(def.default)}" maxlength="20" autocomplete="off" spellcheck="false" />`;
+    return `<div><label class="field-label" for="skill-input-${esc(def.key)}">${esc(def.label)}</label>${field}</div>`;
+  }).join('');
+}
+
+function readSkillInputs() {
+  return Object.fromEntries([...document.querySelectorAll('#skill-inputs [data-key]')].map((el) => [el.dataset.key, el.value]));
+}
+
+async function loadHubSkills() {
+  const { hub = [] } = await (await fetch('/api/skills')).json();
+  const group = document.createElement('optgroup');
+  group.label = 'CMC Skill Hub';
+  hub.forEach((s) => {
+    SKILLS[s.id] = {
+      id: s.id,
+      badge: s.id,
+      runLabel: `Run ${s.label}`,
+      endpoint: '/api/skill',
+      heroDesc: esc(s.description),
+      resultsTitle: s.label,
+      narrativesTitle: '',
+      mode: 'hub',
+      inputs: s.inputs,
+      steps: s.steps,
+    };
+    group.append(new Option(s.label, s.id));
+  });
+  $('#skill-select').append(group);
+}
+
+function fmtHubMetric({ value, format }) {
+  const n = Number(value);
+  if (format === 'text' || Number.isNaN(n)) return esc(String(value).replace(/_/g, ' '));
+  if (format === 'pct') return fmtPct(n);
+  if (format === 'usd') {
+    const big = Math.abs(n) >= 1e6;
+    return `$${n.toLocaleString('en-US', {
+      notation: big ? 'compact' : 'standard',
+      maximumFractionDigits: big || Math.abs(n) >= 1 ? 2 : 8,
+    })}`;
+  }
+  return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
+/** Markdown minimal (titres, listes, tableaux, gras) ; tout le texte est échappé. */
+function mdToHtml(md) {
+  const inline = (t) => esc(t)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+  const out = [];
+  let list = '';
+  let table = false;
+  const close = () => {
+    if (list) out.push(`</${list}>`);
+    if (table) out.push('</tbody></table></div>');
+    list = '';
+    table = false;
+  };
+  for (const raw of String(md).split('\n')) {
+    const line = raw.trim();
+    const item = line.match(/^([-*]|\d+\.)\s+(.*)/);
+    if (line.startsWith('|')) {
+      const cells = line.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
+      const tag = table ? 'td' : 'th';
+      if (!table) { close(); out.push('<div class="hub-table"><table><tbody>'); table = true; }
+      out.push(`<tr>${cells.map((c) => `<${tag}>${inline(c)}</${tag}>`).join('')}</tr>`);
+    } else if (item) {
+      const type = /\d/.test(item[1]) ? 'ol' : 'ul';
+      if (list !== type) { close(); out.push(type === 'ol' ? `<ol start="${parseInt(item[1], 10)}">` : '<ul>'); list = type; }
+      out.push(`<li>${inline(item[2])}</li>`);
+    } else if (line) {
+      close();
+      const h = line.match(/^#{1,6}\s+(.*)/);
+      out.push(h ? `<h4>${inline(h[1])}</h4>` : `<p>${inline(line)}</p>`);
+    } else if (table) close();
+  }
+  close();
+  return out.join('');
+}
+
+function fmtDetailValue(v) {
+  if (typeof v !== 'number') return esc(v);
+  return v.toLocaleString('en-US', { maximumFractionDigits: Math.abs(v) >= 1 ? 2 : 8 });
+}
+
+function detailTree(value) {
+  if (value == null || value === '') return '—';
+  if (typeof value !== 'object') return fmtDetailValue(value);
+  if (Array.isArray(value)) {
+    return value.length ? `<ul>${value.map((v) => `<li>${detailTree(v)}</li>`).join('')}</ul>` : '—';
+  }
+  return `<dl>${Object.entries(value).map(([k, v]) => {
+    const nested = v && typeof v === 'object' && (!Array.isArray(v) || v.length);
+    return `<div class="${nested ? 'nested' : ''}"><dt>${esc(k.replace(/_/g, ' '))}</dt><dd>${detailTree(v)}</dd></div>`;
+  }).join('')}</dl>`;
+}
+
+function renderHubReport(data) {
+  clearSectionErrors();
+  const r = data.report;
+  const metrics = [...r.metrics];
+  if (r.confidence != null) metrics.push({ label: 'Confiance CMC', value: r.confidence, format: 'text' });
+  $('#metrics').innerHTML = metrics.map((m) => `
+    <div class="metric-card">
+      <div class="metric-label">${esc(m.label)}</div>
+      <div class="metric-value hub-metric-value">${fmtHubMetric(m)}</div>
+    </div>`).join('') || '<div class="section-empty">Voir l’analyse ci-dessous.</div>';
+
+  const gaps = r.gaps.length
+    ? `<div class="hub-gaps"><strong>Données manquantes selon CMC</strong><ul>${r.gaps.map((g) => `<li>${esc(typeof g === 'string' ? g : JSON.stringify(g))}</li>`).join('')}</ul></div>`
+    : '';
+  const details = Object.keys(r.details).length
+    ? `<details class="hub-details"${r.analysis ? '' : ' open'}><summary>Données détaillées</summary>${detailTree(r.details)}</details>`
+    : '';
+  $('#hub-report').innerHTML = `
+    ${r.summary ? `<p class="hub-summary">${esc(r.summary)}</p>` : ''}
+    ${r.analysis ? `<div class="hub-analysis">${mdToHtml(r.analysis)}</div>` : ''}
+    ${gaps}${details}
+    <p class="hub-source">Powered by CoinMarketCap · statut : ${esc(r.status || 'ok')}</p>`;
+
+  const ts = new Date(r.generatedAt);
+  $('#timestamp').textContent = ts.toLocaleString();
+  $('#footer-time').textContent = ts.toLocaleTimeString();
+  $('#results').classList.remove('hidden');
+}
+
 async function runSkill() {
   const btn = $('#run-btn');
   const err = $('#error');
@@ -789,6 +937,7 @@ async function runSkill() {
   err.classList.add('hidden');
   err.textContent = '';
   btn.disabled = true;
+  $('#skill-select').disabled = true;
   btn.querySelector('.btn-text').textContent = 'Running Skill…';
   setMcpStatus('running', 'MCP executing…');
   pipelineStatus.textContent = 'Executing…';
@@ -798,7 +947,11 @@ async function runSkill() {
   const skill = getActiveSkill();
 
   try {
-    const res = await fetch(skill.endpoint, { method: 'POST' });
+    const res = await fetch(skill.endpoint, skill.mode === 'hub' ? {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: skill.id, parameters: readSkillInputs() }),
+    } : { method: 'POST' });
     const data = await res.json();
     const { failed } = await applyStepResults(data.steps || []);
 
@@ -807,10 +960,12 @@ async function runSkill() {
     }
 
     if (data.report) {
-      if (skill.mode === 'breakout') renderBreakoutReport(data);
+      if (skill.mode === 'hub') renderHubReport(data);
+      else if (skill.mode === 'breakout') renderBreakoutReport(data);
       else renderReport(data);
       if (!data.error) err.classList.add('hidden');
     } else if (data.error) {
+      if (skill.mode === 'hub') { $('#metrics').innerHTML = ''; $('#hub-report').textContent = 'Aucun résultat.'; }
       setSectionError('metrics', data.error);
       $('#results').classList.remove('hidden');
       err.textContent = data.error;
@@ -820,7 +975,7 @@ async function runSkill() {
     if (failed.length) {
       pipelineStatus.textContent = `Partial · ${failed.length} step(s) failed`;
       setMcpStatus('error', `MCP partial · ${failed.length} failed`);
-      err.textContent = `${failed.length} pipeline step(s) failed — partial report shown.`;
+      err.textContent = data.error || `${failed.length} pipeline step(s) failed — partial report shown.`;
       err.classList.remove('hidden');
     } else {
       pipelineStatus.textContent = 'Complete ✓';
@@ -836,6 +991,7 @@ async function runSkill() {
     setSectionError('metrics', e.message);
   } finally {
     btn.disabled = false;
+    $('#skill-select').disabled = false;
     btnRunLabel(getActiveSkill().runLabel);
   }
 }
@@ -901,6 +1057,23 @@ async function writeClipboardText(text) {
   }
 }
 
+function buildHubCopyText() {
+  const metrics = [...document.querySelectorAll('#metrics .metric-card')].map((c) => (
+    `${c.querySelector('.metric-label').textContent.trim()}: ${c.querySelector('.metric-value').textContent.trim()}`));
+  const texts = [...document.querySelectorAll('#hub-report .hub-summary, #hub-report .hub-analysis')].map((el) => el.innerText.trim());
+  return [
+    `CMC AGENT HUB - ${getActiveSkill().resultsTitle}`,
+    $('#timestamp').textContent.trim(),
+    '',
+    ...metrics,
+    '',
+    ...texts,
+    '',
+    `Generated by CMC Agent Hub - ${getActiveSkill().id} Skill`,
+    '#CMCAgentHub @coinmarketcap',
+  ].join('\n');
+}
+
 async function copyReport() {
   const ethSub = metricCardSub('btc price');
   const ethPrice = ethSub.split('·')[0]?.trim().replace(/^ETH\s*/i, '') || '—';
@@ -933,7 +1106,7 @@ async function copyReport() {
     '#CMCAgentHub @coinmarketcap',
   ];
 
-  const text = lines.join('\n');
+  const text = getActiveSkill().mode === 'hub' ? buildHubCopyText() : lines.join('\n');
 
   const btn = $('#copy-report-btn');
   const original = btn?.textContent || '⧉ Copy Report';
@@ -949,4 +1122,5 @@ $('#skill-select').addEventListener('change', applySkillUi);
 $('#copy-report-btn')?.addEventListener('click', copyReport);
 $('#footer-time').textContent = new Date().toLocaleTimeString();
 applySkillUi();
+loadHubSkills().catch(() => {});
 checkMcpHealth();

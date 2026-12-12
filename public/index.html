@@ -101,6 +101,7 @@
                   <option value="market-report">market-report (local MCP)</option>
                   <option value="scan_spot_altcoin_breakout_with_social_confirmation">scan_spot_altcoin_breakout_with_social_confirmation (marketplace)</option>
                 </select>
+                <div class="skill-inputs hidden" id="skill-inputs"></div>
               </div>
               <div class="flex flex-col sm:flex-row sm:items-center gap-4">
                 <button class="btn-run" id="run-btn" type="button" aria-label="Run Market Report Skill">
@@ -183,6 +184,15 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <!-- Skill Hub (rapport générique) -->
+        <div class="report-block hidden" id="hub-section">
+          <div class="report-block-header">
+            <span class="report-block-num">02</span>
+            <h3 class="report-block-title">Analyse CMC</h3>
+          </div>
+          <div class="panel hub-report" id="hub-report"></div>
         </div>
 
         <!-- 2. Sentiment & Bias -->
@@ -278,7 +288,7 @@
         </div>
 
         <!-- 4. Technicals (accordéon) -->
-        <div class="report-block">
+        <div class="report-block" id="technicals-section">
           <div class="report-block-header">
             <span class="report-block-num">04</span>
             <h3 class="report-block-title">Technicals</h3>
@@ -298,7 +308,7 @@
         </div>
 
         <!-- 5. Trending Narratives -->
-        <div class="report-block">
+        <div class="report-block" id="narratives-section">
           <div class="report-block-header">
             <span class="report-block-num">05</span>
             <h3 class="report-block-title" id="narratives-title">Trending narratives</h3>

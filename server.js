@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   checkMcpHealth,
   getSkillsPayload,
+  runHubSkill,
   runBreakoutScan,
   runMarketReport,
 } from './lib/core.js';
@@ -65,6 +66,19 @@ const server = http.createServer(async (req, res) => {
       const result = await runBreakoutScan(body.parameters || body);
       const status = result.error ? 207 : 200;
       sendJson(res, status, result);
+    } catch (e) {
+      sendJson(res, 500, { error: e.message });
+    }
+    return;
+  }
+
+  if (req.url === '/api/skill' && req.method === 'POST') {
+    try {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}');
+      const result = await runHubSkill(body.id, body.parameters);
+      sendJson(res, result.error ? 207 : 200, result);
     } catch (e) {
       sendJson(res, 500, { error: e.message });
     }

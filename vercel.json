@@ -20,6 +20,10 @@
       "dest": "/api/skills.js"
     },
     {
+      "src": "/api/skill",
+      "dest": "/api/skill.js"
+    },
+    {
       "src": "/api/market-report",
       "dest": "/api/market-report.js"
     },

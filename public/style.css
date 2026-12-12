@@ -1076,3 +1076,27 @@ body {
   border: 1px solid rgba(30, 64, 175, 0.2);
   background: var(--accent-soft);
 }
+/* Skill Hub : paramètres et rapport générique */
+.skill-inputs { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.skill-inputs.hidden { display: none; }
+.skill-inputs > div { flex: 1 1 160px; }
+.hub-report { padding: 24px; line-height: 1.6; overflow-wrap: anywhere; }
+.hub-metric-value { font-size: 1.25rem; }
+.hub-summary { font-size: 1.05rem; font-weight: 600; margin-bottom: 16px; }
+.hub-analysis h4 { font-weight: 700; margin: 20px 0 8px; }
+.hub-analysis p { margin-bottom: 10px; }
+.hub-analysis ul, .hub-gaps ul { list-style: disc; padding-left: 20px; margin-bottom: 10px; }
+.hub-analysis ol { list-style: decimal; padding-left: 20px; margin-bottom: 10px; }
+.hub-table { overflow-x: auto; margin: 8px 0 14px; }
+.hub-table table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.hub-table th, .hub-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #E8E6E1; }
+.hub-gaps { background: #FFFBEB; border: 1px solid #F3DFB0; border-radius: 10px; padding: 12px 16px; margin: 16px 0; font-size: 0.875rem; }
+.hub-details { margin-top: 16px; font-size: 0.875rem; }
+.hub-details summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+.hub-details dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid #F4F4F1; }
+.hub-details dl > div.nested { display: block; }
+.hub-details dl > div.nested > dd { padding-left: 14px; border-left: 2px solid #E8E6E1; margin-top: 4px; }
+.hub-details dt { color: #64748B; }
+.hub-details dl > div:not(.nested) > dd { text-align: right; }
+.hub-details ul { list-style: disc; padding-left: 18px; }
+.hub-source { margin-top: 16px; font-size: 0.75rem; color: #64748B; }
